@@ -60,7 +60,7 @@ import * as crumbs from "./trail.js?v=45dbaf244e";
 import { missingApi, kitPanel, kitLine } from "./manual.js?v=f4df8634cb";
 import { showBetaNotice } from "./beta.js?v=c16ffd9bbf";
 import { DROP_OK, START_KEEP, currentBuild, planUpdate } from "./update.js?v=c16ffd9bbf";
-import { loadReleaseCatalog } from "./releases.js?v=9edbe74371";
+import { loadReleaseCatalog, firmwareChoice, firmwareVariant, NA7Q_PRESET } from "./releases.js?v=ab6f44a750";
 import { availableModules, customFirmwareRelease, hasDstarGaussianTx, isPhase2Release, isStandardPreset, localBuildCommand, moduleEnabled, moduleMissingDependency, moduleOmissions, phase2Omissions, preferredFirmwarePreset } from "./custommodes.js?v=3ec0737735";
 import { readDfuInfo, choiceFor, hwoptAction, pendingHwopt, majorsFor, runsOriginal, BOOTLOADER } from "./origversion.js?v=c16ffd9bbf";
 import { readOriginal, deviceKind, spiSeconds, Guard } from "./origbackup.js?v=c16ffd9bbf";
@@ -996,12 +996,17 @@ async function connectForUpdate(status) {
 		? "p25-phase2" : S.current.preset || p.version?.preset;
 	S.firmware = null;
 	S.build = null;
-	const preferred = preferredFirmwarePreset(firmwareReleases(), r.id, installedPreset, p.features, p.version?.release);
+	const installedGit = p.git || p.version?.git || "";
+	const expanded = String(p.features || "").split(",").includes("DM32_EXPANDED");
+	const forkRelease = firmwareReleases().find((release) => release.releaseSource === "na7q");
+	const preferred = r.id === "dm32" && forkRelease && (expanded || (forkRelease.git && installedGit.startsWith(forkRelease.git)))
+		? NA7Q_PRESET
+		: preferredFirmwarePreset(upstreamFirmwareReleases(), r.id, installedPreset, p.features, p.version?.release);
 	if (preferred === "custom" && !S.radio.flash.experimental) {
 		S.firmwarePreset = "custom";
 		S.omittedModules = moduleOmissions(S.current.off, p.features);
 	} else {
-		S.firmwarePreset = preferred === "custom" ? preferredFirmwarePreset(firmwareReleases(), r.id) : preferred;
+		S.firmwarePreset = preferred === "custom" ? defaultFirmwarePreset() : preferred;
 	}
 	S.editBuild = false;
 	diag.note("update: radio", { board: p.board, git: p.git, git_time: p.version?.git_time ?? null, said: p.version?.preset ?? null,
@@ -1226,7 +1231,7 @@ function selectRadio(r) {
 	S.langAdded = null;
 	S.firmware = null;
 	S.buildOptions = { ...r.flash.fixed_options };
-	S.firmwarePreset = preferredFirmwarePreset(S.data.releases, r.id);
+	S.firmwarePreset = defaultFirmwarePreset();
 	S.omittedModules = moduleOmissions();
 	S.ownManifest = null;
 	S.ownImageRequest = null;
@@ -1237,17 +1242,19 @@ function selectRadio(r) {
 // ---------------------------------------------------------------------------------------------------------------
 // install: the build (variant, a la carte)
 
-const firmwarePresetId = (release) => release.variant || "full";
 const firmwareReleases = () => S.data.releases.filter((r) => r.board === S.radio.id);
+const upstreamFirmwareReleases = () => firmwareReleases().filter((r) => r.releaseSource === "upstream");
+const defaultFirmwarePreset = () => firmwareReleases().some((r) => r.releaseSource === "na7q")
+	? NA7Q_PRESET : preferredFirmwarePreset(upstreamFirmwareReleases(), S.radio.id);
 function selectedFirmwareRelease() {
-	if (S.firmwarePreset !== "custom") return firmwareReleases().find((r) => firmwarePresetId(r) === S.firmwarePreset);
-	return customFirmwareRelease(firmwareReleases(), S.omittedModules);
+	if (S.firmwarePreset !== "custom") return firmwareReleases().find((r) => firmwareChoice(r) === S.firmwarePreset);
+	return customFirmwareRelease(upstreamFirmwareReleases(), S.omittedModules);
 }
 
 function firmwarePresetPicker(redraw) {
 	const presets = [...new Set(firmwareReleases()
 		.filter((release) => release.variant !== "p25-phase2" || isPhase2Release(release))
-		.map(firmwarePresetId).filter((id) => isStandardPreset(id) || id === S.firmwarePreset))];
+		.map(firmwareChoice).filter((id) => id === NA7Q_PRESET || isStandardPreset(id) || id === S.firmwarePreset))];
 	if (!S.radio.flash.experimental) presets.push("custom");
 	return h("label", { class: "form-row" },
 		h("span", {}, t("flash.preset.label")),
@@ -1260,12 +1267,15 @@ function firmwarePresetPicker(redraw) {
 			S.ownImageRequest = null;
 			redraw();
 		} }, presets.map((id) => h("option", { value: id, selected: id === S.firmwarePreset },
-			tOr(`flash.preset.${id}`, id)))));
+			id === NA7Q_PRESET ? "pcpack (NA7Q)" : id === "custom" ? t("flash.preset.custom")
+				: `${t("flash.preset.upstream")} · ${tOr(`flash.preset.${id}`, id)}`))));
 }
 
 function firmwarePresetNotice() {
 	const release = S.firmware?.manifest || selectedFirmwareRelease();
 	const paragraphs = [];
+	if (S.radio.id === "dm32" && selectedFirmwareRelease()?.releaseSource === "upstream")
+		paragraphs.push(h("p", {}, t("flash.preset.expanded_notice")));
 	if (isPhase2Release(release)) {
 		const omitted = phase2Omissions(release).map((name) => tOr(`flash.phase2.omits.${name}`, name));
 		paragraphs.push(h("p", {}, t("flash.phase2.receive")));
@@ -1286,7 +1296,7 @@ function ownFirmwareFields(redraw) {
 function customFirmwareOptions(redraw) {
 	const precompiled = selectedFirmwareRelease();
 	const busy = !!S.build && !S.build.error;
-	const controls = availableModules(firmwareReleases()).map(([id, label]) => {
+	const controls = availableModules(upstreamFirmwareReleases()).map(([id, label]) => {
 		const fieldId = `firmware-mode-${id}`;
 		const input = h("input", {
 			id: fieldId, type: "checkbox", checked: moduleEnabled(id, S.omittedModules),
@@ -1439,7 +1449,7 @@ async function requestBuild(redraw) {
 		};
 		const [m, img] = await Promise.all([get(rel.manifest).then((r) => r.json()),
 			get(rel.image).then((r) => r.arrayBuffer()).then((x) => new Uint8Array(x))]);
-		if (m.image?.sha256 !== rel.sha256 || firmwarePresetId(m) !== firmwarePresetId(rel) || m.version !== rel.version)
+		if (m.image?.sha256 !== rel.sha256 || firmwareVariant(m) !== firmwareVariant(rel) || m.version !== rel.version)
 			throw new Error(`${rel.manifest} is not the manifest releases.json lists`);
 		await verify(m, img, fb(), S.board.id, S.radio.flash?.fixed_options);
 		if (!current()) return;
