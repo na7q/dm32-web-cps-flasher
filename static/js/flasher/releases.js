@@ -4,7 +4,7 @@ import { languages, validLanguageImage } from "./languages.js?v=033f32d810";
 
 export const SYNCED_RELEASE_ROOT = "https://raw.githubusercontent.com/donttellmeimcute/dm32-web-cps-flasher/main/";
 
-export const NA7Q_PRESET = "na7q-pcpack";
+export const NA7Q_PRESET = "na7q";
 export const firmwareChoice = (release) => release.releaseSource === "na7q" ? NA7Q_PRESET : release.variant || "full";
 
 function catalogRoots(root) {

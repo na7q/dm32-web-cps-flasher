@@ -61,7 +61,7 @@ import { missingApi, kitPanel, kitLine } from "./manual.js?v=f4df8634cb";
 import { showBetaNotice } from "./beta.js?v=c16ffd9bbf";
 import { DROP_OK, START_KEEP, currentBuild, planUpdate } from "./update.js?v=c16ffd9bbf";
 import { languages, initialLanguage, localizedRelease, matchesLanguage } from "./languages.js?v=033f32d810";
-import { loadFirmwareCatalog, firmwareChoice, NA7Q_PRESET } from "./releases.js?v=eaa1e5f46f";
+import { loadFirmwareCatalog, firmwareChoice, NA7Q_PRESET } from "./releases.js?v=32d0b6882b";
 import { SATELLITE_PRESET, availableModules, customFirmwareRelease, hasDstarGaussianTx, hasSatelliteTle, isPhase2Release, isStandardPreset, localBuildCommand, moduleEnabled, moduleMissingDependency, moduleOmissions, phase2Omissions, preferredFirmwarePreset } from "./custommodes.js?v=f0f56bccb1";
 import { readDfuInfo, choiceFor, hwoptAction, pendingHwopt, majorsFor, runsOriginal, BOOTLOADER } from "./origversion.js?v=c16ffd9bbf";
 import { readOriginal, deviceKind, spiSeconds, Guard } from "./origbackup.js?v=c16ffd9bbf";
@@ -1322,7 +1322,7 @@ function firmwarePresetPicker(redraw) {
 			resetFirmwareChoice();
 			redraw();
 		} }, presets.map((id) => h("option", { value: id, selected: id === S.firmwarePreset },
-			id === NA7Q_PRESET ? "pcpack (NA7Q)" : (id === "custom" ? "" : "Upstream · ") + tOr(`flash.preset.${id}`, id) + (id === "full" && fullTle ? " · Satellite TLE" : "")))));
+			id === NA7Q_PRESET ? `${releases.find((release) => release.releaseSource === "na7q").version} (NA7Q)` : (id === "custom" ? "" : "Upstream · ") + tOr(`flash.preset.${id}`, id) + (id === "full" && fullTle ? " · Satellite TLE" : "")))));
 }
 
 function firmwarePresetNotice() {
