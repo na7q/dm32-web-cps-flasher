@@ -36,6 +36,10 @@ export function moduleMissingDependency(id, omitted) {
 export const moduleEnabled = (id, omitted) => !omitted.has(id) && !moduleMissingDependency(id, omitted);
 export const isStandardPreset = (id) => ["p25-phase2", "full", "multimode", "dmr-fm"].includes(id);
 
+export const SATELLITE_PRESET = "modes-p25-nxdn-ysf-satellite";
+export const hasSatelliteTle = (release) => featureSet(release?.features).has("SATELLITE_TLE") &&
+	!featureSet(release?.off).has("SATELLITE_TLE");
+
 export const isPhase2Release = (release) => release?.variant === "p25-phase2" &&
 	["dm32", "dm36"].includes(release.board) && featureSet(release.features).has("P25_PHASE2");
 
@@ -51,8 +55,14 @@ export function hasDstarGaussianTx(release) {
 export function preferredFirmwarePreset(releases, board, installedPreset = null, installedFeatures = "", installedRelease = "") {
 	const available = releases.filter((release) => release.board === board);
 	const phase2 = available.some(isPhase2Release);
+	// An ordinary update must not silently replace a working satellite
+	// installation with the default Phase 2 image, which omits TLE.
+	const installed = featureSet(installedFeatures);
+	if (installed.has("SATELLITE_TLE") && installedPreset !== "custom") {
+		const match = available.find((r) => (r.variant || "full") === installedPreset && hasSatelliteTle(r));
+		return match ? installedPreset : "custom";
+	}
 	if (installedPreset === "custom") {
-		const installed = featureSet(installedFeatures);
 		// Current Phase 2 binaries stamp their release with -p25p2, but the
 		// P25_PHASE2 capability is only added to the published manifest.
 		if (phase2 && (installed.has("P25_PHASE2") || /-p25p2$/.test(installedRelease))) return "p25-phase2";
@@ -61,7 +71,7 @@ export function preferredFirmwarePreset(releases, board, installedPreset = null,
 		const full = available.find((release) => (release.variant || "full") === "full");
 		const enabled = featureSet(full?.features);
 		if (full && installed.size === enabled.size && [...installed].every((name) => enabled.has(name)))
-			return phase2 ? "p25-phase2" : "full";
+			return phase2 && !hasSatelliteTle(full) ? "p25-phase2" : "full";
 		return "custom";
 	}
 	if (installedPreset && installedPreset !== "full" &&
@@ -77,7 +87,7 @@ export function phase2Omissions(release) {
 }
 
 export function customFirmwareRelease(releases, omitted) {
-	return releases.find((release) => {
+	const matching = releases.filter((release) => {
 		const preset = release.variant || "full";
 		// The module picker has no Phase 2 switch. Never silently select a package
 		// that trades replay or another mode for TDMA reception.
@@ -86,13 +96,22 @@ export function customFirmwareRelease(releases, omitted) {
 		const enabled = featureSet(release.features);
 		return modules.every(([id]) => enabled.has(feature(id)) === moduleEnabled(id, omitted));
 	});
+	// A mode build and a standard preset can enable the same modules.
+	return matching.find(r => (r.variant || "full") === "full") || matching.find(r => r.variant?.startsWith("modes-")) || matching[0];
 }
 
-export function localBuildCommand(omitted) {
+export function localBuildCommand(omitted, language = null) {
 	const command = ["python3 tools/build_current.py"];
 	for (const [id] of modules) {
 		if (id === "satellite" && !omitted.has(id)) command.push(`--with ${id}`);
 		if (id !== "satellite" && omitted.has(id)) command.push(`--without ${id}`);
+	}
+	// An unqualified build now produces Full with TLE. Preserve a custom
+	// selection that explicitly excludes only the satellite module.
+	if (command.length === 1 && omitted.has("satellite")) command.push("--without satellite");
+	if (language && language !== "original") {
+		if (!["en", "es", "ja", "ko", "ru"].includes(language)) throw new RangeError("Invalid language");
+		command[0] = "python3 tools/languages/custom.py --lang " + language;
 	}
 	return command.join(" ");
 }

@@ -1,7 +1,7 @@
 {
-  "version": "2026.12.13-d3e4d5f2",
-  "digest": "sha256:1cec6bcf134f8e1d7a2f5f4a1c57cd8b8c885149cb68f1c2ce8c23055e3a21a0",
-  "editor_digest": "sha256:99c3a56880d19136a8b6131ea7ccc2fc501012227635d61676238945c98d88a0",
+  "version": "2026.12.17-e4456f9b",
+  "digest": "sha256:147d8c4a7f4a7624d03b0222441b1d451e911b4f92da1599475c812ca0669c52",
+  "editor_digest": "sha256:400ae7b003c8a2e2fc1925fa988256af6eba41685c16475bc1c3f82ad7ae4186",
   "overlays": [
     "dm36-bluetooth",
     "auto-digital",
@@ -10,8 +10,9 @@
     "rt950-native-cps-v1",
     "rt10-talkaround",
     "rfkv-channel-continuation",
+    "flash-sums-retry",
     "dm32-expanded-2048-160"
   ],
-  "upstream_web_commit": "c18d5845cb61e9795039c8a53ca43078375bbd92",
+  "upstream_web_commit": "5735525d7ce6c709f03f2c86c7225431133b2dce",
   "firmware_commit": "816c34b108cacc628ce08eaa8305e60193d25401"
 }
